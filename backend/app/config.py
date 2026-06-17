@@ -1,0 +1,185 @@
+"""
+Application configuration via pydantic-settings.
+All config is loaded from environment variables with sensible defaults.
+"""
+import os
+from pydantic_settings import BaseSettings
+from functools import lru_cache
+
+
+class Settings(BaseSettings):
+    # ── App ──────────────────────────────────────────────
+    APP_NAME: str = "Document AI Analyst"
+    SECRET_KEY: str = "change-me-in-production-please"
+    DEBUG: bool = False
+    ENVIRONMENT: str = "development"
+    ALLOWED_ORIGINS: str = "http://localhost:3000,http://localhost:7860"
+
+    # ── Logging ──────────────────────────────────────────
+    LOG_LEVEL: str | None = None
+    LOG_FILE: str = "./data/logs/app.log"
+
+
+    # ── Database ─────────────────────────────────────────
+    DATABASE_URL: str = "sqlite:///./data/app.db"
+    DATABASE_POOL_SIZE: int = 10
+    DATABASE_MAX_OVERFLOW: int = 20
+    DATABASE_POOL_PRE_PING: bool = True
+
+    # ── Auth ─────────────────────────────────────────────
+    JWT_ALGORITHM: str = "HS256"
+    JWT_ACCESS_EXPIRY_MINUTES: int = 15
+    JWT_REFRESH_EXPIRY_DAYS: int = 7
+    GOOGLE_CLIENT_ID: str = ""
+    GOOGLE_CLIENT_SECRET: str = ""
+    GOOGLE_DRIVE_REDIRECT_URI: str = "http://localhost:8000/api/v1/auth/google-drive/callback"
+    HF_CLIENT_ID: str = ""
+    HF_CLIENT_SECRET: str = ""
+    HF_REDIRECT_URI: str = ""
+    FRONTEND_URL: str = "http://localhost:3000"
+    EMAIL_VERIFICATION_TOKEN_EXPIRE_HOURS: int = 24
+
+    # ── Email verification ───────────────────────────────
+    MAIL_USERNAME: str = ""
+    MAIL_PASSWORD: str = ""
+    MAIL_FROM: str = ""
+    MAIL_SERVER: str = ""
+    MAIL_PORT: int = 587
+    MAIL_STARTTLS: bool = True
+    MAIL_SSL_TLS: bool = False
+
+    # Google Drive background sync
+    DRIVE_SYNC_ENABLED: bool = False
+    DRIVE_SYNC_INTERVAL_MINUTES: int = 60
+    GOOGLE_SERVICE_ACCOUNT_FILE: str = ""
+
+    # Celery / Redis background processing
+    CELERY_BROKER_URL: str = "redis://localhost:6379/0"
+    CELERY_RESULT_BACKEND: str = "redis://localhost:6379/1"
+    CELERY_TASK_TRACK_STARTED: bool = True
+
+    # ── Document Processing ──────────────────────────────
+    DOC_PROCESSING_TIMEOUT_MINUTES: int = 30
+    DOC_PROCESSING_MAX_RETRIES: int = 3
+    DOC_PROCESSING_RETRY_DELAY_SECONDS: int = 30
+    DOC_CLEANUP_MAX_AGE_DAYS: int = 90
+
+    # ── File Upload ──────────────────────────────────────
+    UPLOAD_DIR: str = "./data/uploads"
+    MAX_UPLOAD_SIZE_MB: int = 50
+    ALLOWED_EXTENSIONS: set = {"pdf", "docx", "txt", "md"}
+    ALLOWED_MIME_TYPES: dict = {
+        ".pdf": ["application/pdf"],
+        ".docx": [
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/zip",
+        ],
+        ".txt": ["text/plain"],
+        ".md": ["text/markdown"],
+
+    }
+
+    # ── RAG Pipeline ─────────────────────────────────────
+    CHUNK_SIZE: int = 1000
+    CHUNK_OVERLAP: int = 200
+    TOP_K_RETRIEVAL: int = 20 # Fetch more candidates for reranking
+    TOP_K_RERANK: int = 8 # Final number of chunks to return after reranking
+
+    # ── Hybrid Search / RRF ───────────────────────────────
+    USE_HYBRID_SEARCH: bool = True   # set to False to fall back to vector-only
+    RRF_K: int = 60                  # RRF rank constant; 60 is the standard default
+
+    # ── Knowledge Graph (GraphRAG) ───────────────────────
+    GRAPH_PERSIST_DIR: str = "./data/graphs"
+    GRAPH_ENTITY_LABELS: set = {
+        "PERSON",
+        "ORG",
+        "GPE",
+        "LOC",
+        "PRODUCT",
+        "EVENT",
+        "WORK_OF_ART",
+        "LAW",
+        "NORP",
+        "FAC",
+    }
+    GRAPH_MAX_RELATIONSHIPS: int = 12
+
+    # ── Embeddings (local HuggingFace model) ─────────────
+    EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
+    EMBEDDING_DIMENSION: int = 384
+
+    # ── ChromaDB ─────────────────────────────────────────
+    CHROMA_PERSIST_DIR: str = "./data/chroma_db"
+
+    # ── LLM (HuggingFace Inference API) ──────────────────
+    HF_TOKEN: str = os.getenv("HF_TOKEN", "")  # HuggingFace API token (set in .env)
+    LLM_MODEL: str = "Qwen/Qwen2.5-72B-Instruct"
+    LLM_MAX_NEW_TOKENS: int = 1024
+    LLM_TEMPERATURE: float = 0.3
+    SUMMARY_MAX_TOKENS: int = 512
+
+    # ── Field-level Encryption ────────────────────────
+    # Dedicated key for encrypting sensitive user fields (tokens, secrets).
+    # Must be overridden in production — validate_production() enforces this.
+    # Generate a strong key: python -c "import secrets; print(secrets.token_urlsafe(32))"
+    FIELD_ENCRYPTION_KEY: str = "change-me-in-production-field-encryption-key"
+    FIELD_ENCRYPTION_KEY_VERSION: int = 1
+
+    # ── Document Cleanup ─────────────────────────────
+    DOC_CLEANUP_ENABLED: bool = True
+    DOC_CLEANUP_INACTIVE_DAYS: int = 30
+
+    # ── LangSmith Tracing (optional) ─────────────────────
+    LANGSMITH_TRACING: bool = False
+    LANGSMITH_API_KEY: str = ""
+    LANGSMITH_ENDPOINT: str = "https://api.smith.langchain.com"
+    LANGSMITH_PROJECT: str = "pdf-assistant-rag"
+
+    # ── Reranker ─────────────────────────────────────────
+    RERANKER_MODEL: str = "BAAI/bge-reranker-v2-m3" # Lightweight 384-dim model fine-tuned for relevance ranking
+    # ── Vision / Image captioning ─────────────────────
+    VISION_PROVIDER: str | None = None  # e.g. 'openai'
+    VISION_MODEL: str | None = None
+    OPENAI_API_KEY: str = ""
+
+    # ── Workspace Invitation ─────────────────────────
+    APP_URL: str = "http://localhost:3000"
+    INVITE_TOKEN_EXPIRY_HOURS: int = 72
+    EMAIL_FROM: str = "no-reply@example.com"
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 0
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+
+    @property
+    def cors_origins(self) -> list[str]:
+        if self.ENVIRONMENT == "production":
+            return [o.strip() for o in self.ALLOWED_ORIGINS.split(",")]
+        return ["*"]
+
+    def validate_production(self):
+        """Raises ValueError if dangerous defaults are active in production."""
+        if self.ENVIRONMENT != "production":
+            return
+        if self.SECRET_KEY in ("change-me-in-production-please", "dev-secret-key-change-me"):
+            raise ValueError(
+                "SECRET_KEY must be overridden in production. "
+                "Generate one with: python -c \"import secrets; print(secrets.token_urlsafe(32))\""
+            )
+        if not self.FIELD_ENCRYPTION_KEY:
+            raise ValueError(
+                "FIELD_ENCRYPTION_KEY must be set in production. "
+                "Generate one with: python -c \"import secrets; print(secrets.token_urlsafe(32))\""
+            )
+
+    class Config:
+        env_file = ".env"
+        env_file_encoding = "utf-8"
+        extra = "ignore"
+
+
+@lru_cache()
+def get_settings() -> Settings:
+    """Cached settings instance — loaded once on startup."""
+    return Settings()
